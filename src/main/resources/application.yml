@@ -1,0 +1,19 @@
+server:
+  port: 8080
+
+audit:
+  llm:
+    # 严禁硬编码 API Key，必须由环境变量注入
+    # 本地直接运行：在 IDEA 的 Run Configuration -> Environment variables 中设置 DEEPSEEK_API_KEY
+    # Maven 测试：在 src/test/resources/application.properties 中提供占位值，或通过 surefire 传递环境变量
+    api-key: ${DEEPSEEK_API_KEY:test-placeholder-key}
+    base-url: https://api.deepseek.com
+    model-name: deepseek-chat
+    temperature: 0.1
+    timeout-seconds: 15
+    confidence-threshold: 0.75   # 低于该值代码层强制覆写为 MANUAL
+
+logging:
+  level:
+    com.audit.agent: INFO
+    dev.langchain4j: WARN
