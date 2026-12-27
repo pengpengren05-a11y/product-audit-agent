@@ -1,5 +1,6 @@
 package com.audit.agent.graph.engine;
 
+import com.audit.agent.exception.AuditStateConflictException;
 import com.audit.agent.graph.node.AuditNode;
 import com.audit.agent.graph.node.NodeResult;
 import com.audit.agent.graph.state.AuditState;
@@ -227,8 +228,10 @@ class GraphExecutorTest {
         state.setTraceId("trace-done");
         executor.run(state);  // 跑完，状态 COMPLETED
 
-        // 对 COMPLETED 的 traceId resume 必须被拒绝
-        assertThrows(IllegalStateException.class,
+        // 阶段 3 语义：对非 SUSPENDED 状态 resume 属于"资源状态冲突"，
+// 返回 409，对应 AuditStateConflictException，不再是 IllegalStateException。
+// 这里同步断言新异常类型，避免测试断言和实际状态码语义脱节。
+        assertThrows(AuditStateConflictException.class,
                 () -> executor.resume("trace-done", "PASS", "x", "r1"));
     }
 }

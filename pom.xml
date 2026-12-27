@@ -59,6 +59,14 @@
             <version>${langchain4j.version}</version> <!-- 与你的 langchain4j 版本保持一致 -->
         </dependency>
 
+        <!-- Redis 客户端。阶段 3 用 StringRedisTemplate + 显式 JSON 序列化，
+     不用 RedisTemplate 默认的 JDK 序列化：类名/字段变化会导致反序列化失败，
+     显式 JSON 可读、可迁移，配合 @JsonIgnoreProperties 做向前兼容 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
 
     </dependencies>
 

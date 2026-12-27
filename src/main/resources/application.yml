@@ -13,6 +13,21 @@ audit:
     timeout-seconds: 15
     confidence-threshold: 0.75   # 低于该值代码层强制覆写为 MANUAL
 
+  state-store:
+    # redis：联调/生产模式，状态存 Redis，resume 用 Redis 分布式锁
+    # memory：单测/本地无 Redis 模式，状态和锁都在内存
+    # 默认 redis；未显式切换且 Redis 不可用时，真正读写才会失败（Lettuce 懒连接）
+    type: redis
+
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      # 连接和读写超时都受这个值影响。3s 是保守值：
+      # Redis 不可用时尽快失败，不要把审核请求拖到十几秒
+      timeout: 3s
+
 logging:
   level:
     com.audit.agent: INFO
