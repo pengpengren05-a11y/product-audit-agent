@@ -21,7 +21,9 @@ import java.util.List;
  * 阶段 4（本批）新增：
  * 5. version：乐观锁版本号。初始为 0，CAS 成功保存后由 StateStore 自增为 expectedVersion + 1。
  *    用于解决“分布式锁 TTL 过期后两个 resume 都成功、后写覆盖先写”的丢更新问题。
- * 6. updatedAtMs：最近一次状态写入时间戳。用于排查 RUNNING 卡死、超时告警和人工重置。
+ * 6. updatedAtMs：最近一次状态写入时间戳，由 StateStore 在保存成功时更新，
+ *    用于排查 SUSPENDED 工单挂起时长和判断记录是否长期未被推进；
+ *    注意 RUNNING 不是持久化状态（resume 中途不落库），不要用它做"卡在 RUNNING"的判断。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AuditState {
@@ -71,10 +73,12 @@ public class AuditState {
 
     /**
      * 最近一次状态写入时间戳（毫秒）。
-     * 由 StateStore 在保存成功时更新，用于：
-     * - 排查工单是否长时间停在 RUNNING
-     * - 超时告警、人工重置的判断依据
-     * - 不用于业务超时自动判定，避免和锁 TTL 混淆
+     * 由 StateStore 在保存成功时更新，用于排查 SUSPENDED 工单的挂起时长，
+     * 以及判断这条记录是否长期没有被推进。
+     *
+     * 不承载业务超时判定，也不用于判断"卡在 RUNNING"：
+     * 引擎只在 SUSPENDED / COMPLETED / FAILED 三个终态保存，
+     * resume 中途的 RUNNING 不会落库，所以持久化侧不存在 RUNNING 状态。
      */
     private long updatedAtMs;
 
