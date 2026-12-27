@@ -8,18 +8,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 图执行上下文。
+ * 图执行上下文，一次审核请求的完整状态载体。
  *
  * 阶段 3 序列化契约：
  * 1. @JsonIgnoreProperties(ignoreUnknown = true)：
  *    后续加字段时，旧 JSON 反序列化不会因未知字段报错，前后版本可共存。
  * 2. 无参构造器：类里不写任何构造器，Java 自动生成，Jackson 反序列化用它。
- *    不要加带参构造器，否则默认无参构造器消失，需要额外补注解或手写。
  * 3. llmDecision / humanDecision 可为 null：Jackson 对 null 枚举字段默认正常处理；
- *    反序列化时字符串必须是枚举名（PASS/REJECT/MANUAL），大小写敏感，
- *    Redis 里的数据只能由本项目的 ObjectMapper 写入，不要手工改。
- * 4. 集合字段用 ArrayList 初始化并在 setter 里防御 null：
- *    反序列化缺失字段时会传 null，下游 String.join 会 NPE。
+ *    反序列化时字符串必须是枚举名（PASS/REJECT/MANUAL），大小写敏感。
+ * 4. 集合字段用 ArrayList 初始化并在 setter 里防御 null。
+ *
+ * 阶段 4（本批）新增：
+ * 5. version：乐观锁版本号。初始为 0，CAS 成功保存后由 StateStore 自增为 expectedVersion + 1。
+ *    用于解决“分布式锁 TTL 过期后两个 resume 都成功、后写覆盖先写”的丢更新问题。
+ * 6. updatedAtMs：最近一次状态写入时间戳。用于排查 RUNNING 卡死、超时告警和人工重置。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AuditState {
@@ -53,6 +55,29 @@ public class AuditState {
     private List<String> executionPath = new ArrayList<>();
     private long startTimeMs;
 
+    // ========== 阶段 4 乐观锁与观测字段 ==========
+    /**
+     * 乐观锁版本号。
+     *
+     * 约定：
+     * - 新建 state 时默认 0，表示尚未落库
+     * - StateStore.saveIfVersion(state, expectedVersion) 成功后，
+     *   会把本字段更新为 expectedVersion + 1
+     * - 每次状态保存成功都递增，CAS 比较以持久化侧的版本 key 为准
+     * - 该字段随 JSON 一起序列化，便于排查和内存内版本推进；
+     *   但 CAS 的真值来源是 StateStore 的版本记录（Redis 中是独立 ver key）
+     */
+    private long version;
+
+    /**
+     * 最近一次状态写入时间戳（毫秒）。
+     * 由 StateStore 在保存成功时更新，用于：
+     * - 排查工单是否长时间停在 RUNNING
+     * - 超时告警、人工重置的判断依据
+     * - 不用于业务超时自动判定，避免和锁 TTL 混淆
+     */
+    private long updatedAtMs;
+
     public String getTraceId() { return traceId; }
     public void setTraceId(String traceId) { this.traceId = traceId; }
 
@@ -79,8 +104,7 @@ public class AuditState {
     /**
      * 防御 null 并做拷贝：Redis 反序列化缺字段时可能传 null，
      * 下游 FinalDecisionNode 会 String.join(", ", hitWords)，
-     * 这里统一转空 ArrayList。用 new ArrayList 而不是 List.of，
-     * 避免后续若追加元素时抛 UnsupportedOperationException。
+     * 这里统一转空 ArrayList。
      */
     public void setHitWords(List<String> hitWords) {
         this.hitWords = hitWords == null ? new ArrayList<>() : new ArrayList<>(hitWords);
@@ -129,4 +153,10 @@ public class AuditState {
 
     public long getStartTimeMs() { return startTimeMs; }
     public void setStartTimeMs(long startTimeMs) { this.startTimeMs = startTimeMs; }
+
+    public long getVersion() { return version; }
+    public void setVersion(long version) { this.version = version; }
+
+    public long getUpdatedAtMs() { return updatedAtMs; }
+    public void setUpdatedAtMs(long updatedAtMs) { this.updatedAtMs = updatedAtMs; }
 }

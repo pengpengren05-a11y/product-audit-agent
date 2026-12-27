@@ -1,5 +1,7 @@
 package com.audit.agent.graph.lock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -13,9 +15,11 @@ import java.util.UUID;
  * Redis 分布式 resume 锁。
  *
  * 加锁：SET key value NX EX ttlSeconds，单条命令原子完成“不存在才设置 + 过期时间”。
- * 解锁：必须用 Lua 脚本原子执行「校验值相等再 del」。
- *   - 如果分两步 GET 再 DEL，中间锁可能过期并被别人抢走，导致误删他人锁。
- *   - Lua 在 Redis 服务端单线程执行，天然原子。
+ * 解锁：Lua 脚本原子执行「校验值相等再 del」，防止锁过期后被他人抢走、原持有者误删他人锁。
+ *
+ * 阶段 4：
+ * unlock 返回值 0 表示锁已过期或已被他人持有，是“可能存在并发 resume”的唯一信号，
+ * 必须 log.warn 留痕，不能静默丢弃。
  */
 @Component
 @ConditionalOnProperty(
@@ -24,6 +28,8 @@ import java.util.UUID;
         matchIfMissing = true
 )
 public class RedisResumeLock implements ResumeLock {
+
+    private static final Logger log = LoggerFactory.getLogger(RedisResumeLock.class);
 
     private static final String KEY_PREFIX = "audit:lock:resume:";
 
@@ -67,7 +73,18 @@ public class RedisResumeLock implements ResumeLock {
             return;
         }
         // execute(script, keys, args...) 会原子执行脚本；
-        // 返回值 1 表示删除成功，0 表示值不匹配（锁已不是自己的）
-        redisTemplate.execute(UNLOCK_SCRIPT, List.of(KEY_PREFIX + traceId), lockValue);
+        // 返回值 1 表示删除成功，0 表示值不匹配（锁已过期或已被他人持有）
+        Long result = redisTemplate.execute(
+                UNLOCK_SCRIPT, List.of(KEY_PREFIX + traceId), lockValue);
+        if (result == null || result == 0L) {
+            // 返回 0 是“锁已不在自己手里”的唯一信号，
+            // 说明本次持有时间超过 TTL 且可能已被他人重新加锁，
+            // 必须留痕，便于排查并发 resume / 双成功问题
+            String prefix = lockValue.length() <= 8
+                    ? lockValue
+                    : lockValue.substring(0, 8);
+            log.warn("resume 锁释放失败：锁已过期或已被他人持有，可能存在并发 resume, traceId={}, lockValuePrefix={}",
+                    traceId, prefix);
+        }
     }
 }

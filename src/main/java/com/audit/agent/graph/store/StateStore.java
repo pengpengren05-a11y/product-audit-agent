@@ -7,26 +7,39 @@ import java.util.Optional;
 /**
  * 状态存储抽象。
  *
- * 为什么要抽象接口：
- * 阶段 2 用内存 Map 就够了，但设计上要留出替换空间——
- * 阶段 3 如果要做持久化（DB / Redis），换实现类即可，
- * GraphExecutor 不需要改代码。
- *
- * 用 Optional 而不是返回 null：
- * 调用方（resume）必须处理"找不到"的情况，用 Optional 强制调用方显式选择
- * orElseThrow / orElse，避免忘判空。
+ * 阶段 3 只有无条件 save。
+ * 阶段 4 增加 saveIfVersion 作为乐观锁写入入口：
+ * - 分布式锁只降低并发冲突概率，锁 TTL 过期后仍可能双写
+ * - 正确性必须由持久化侧的版本 CAS 保证
+ * - 任何状态推进后的写回都应走 saveIfVersion，不能再无条件覆盖
  */
 public interface StateStore {
 
     /**
-     * 保存/覆盖状态。key 是 traceId。
-     * 约定：state 和 traceId 都不能为 null，由实现类校验。
+     * 无条件保存/覆盖。保留用于初始化、无并发路径或兼容旧调用。
+     * 新代码的状态推进应优先使用 saveIfVersion。
      */
     void save(AuditState state);
 
     /**
-     * 按 traceId 查状态。
-     * @return 空 Optional 表示没有该 traceId 的记录（可能未挂起过、或已过期被清理）
+     * 按版本号 CAS 保存。
+     *
+     * 语义：
+     * - 持久化侧当前版本等于 expectedVersion 时才写入并返回 true
+     * - 成功后 state.version 会被更新为 expectedVersion + 1
+     * - 成功后 state.updatedAtMs 会被更新为当前时间
+     * - 版本不匹配返回 false，调用方必须终止本次推进并返回 409，
+     *   严禁重试覆盖或静默忽略
+     *
+     * 首次创建：
+     * - 持久化侧不存在该 traceId 时，只有 expectedVersion == 0 才允许创建
+     * - 不存在且 expectedVersion != 0 返回 false，防止凭空跳过版本
+     *
+     * @param state 待保存状态，traceId 必填
+     * @param expectedVersion 调用方读取到的当前版本号
+     * @return true 表示 CAS 成功；false 表示版本冲突或状态不存在且期望非 0
      */
+    boolean saveIfVersion(AuditState state, long expectedVersion);
+
     Optional<AuditState> findByTraceId(String traceId);
 }
