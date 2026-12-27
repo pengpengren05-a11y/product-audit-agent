@@ -4,17 +4,20 @@ import com.audit.agent.graph.state.AuditState;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 内存状态存储，单测和本地 memory 模式使用。
  *
- * 阶段 4：
- * - saveIfVersion 使用 synchronized 包住“读版本 -> 比较 -> 更新 -> 写回”，
- *   保证同 JVM 内 CAS 语义。
- * - save() 也加 synchronized，与 saveIfVersion 共用同一把对象锁，
- *   避免初始化/无条件写与 CAS 混用时测试偶发竞态。
+ * 阶段 4 修正：
+ * - findByTraceId 返回深拷贝，save/saveIfVersion 存深拷贝。
+ *   原因：如果 findByTraceId 返回存储中的同一对象引用，
+ *   GraphExecutor 里 state.getVersion() 永远等于存储侧版本，
+ *   saveIfVersion(state, expectedVersion) 会无条件成功，
+ *   内存模式下的 CAS 就变成装饰性的，并发测试实际只验证了锁。
+ * - save / saveIfVersion 继续 synchronized，保证同 JVM 内 CAS 原子。
  *
  * 边界：
  * - 重启丢失、多实例不共享、无 TTL
@@ -31,17 +34,9 @@ public class InMemoryStateStore implements StateStore {
         if (state == null || state.getTraceId() == null || state.getTraceId().isBlank()) {
             throw new IllegalArgumentException("保存状态时 traceId 不能为空");
         }
-        store.put(state.getTraceId(), state);
+        store.put(state.getTraceId(), copy(state));
     }
 
-    /**
-     * 内存版 CAS。
-     *
-     * 为什么方法加 synchronized：
-     * saveIfVersion 是“读版本 - 比较 - 写”三步，必须原子；
-     * 不加锁时两个线程可能同时读到旧版本并都写成功。
-     * 内存实现只用于单测和 memory 模式，按 traceId 全局锁的代价可以接受。
-     */
     @Override
     public synchronized boolean saveIfVersion(AuditState state, long expectedVersion) {
         if (state == null || state.getTraceId() == null || state.getTraceId().isBlank()) {
@@ -51,30 +46,62 @@ public class InMemoryStateStore implements StateStore {
         AuditState existing = store.get(state.getTraceId());
 
         if (existing == null) {
-            // 持久化侧不存在：只有期望版本为 0 才允许创建，
-            // 防止调用方跳过版本号直接写
             if (expectedVersion != 0L) {
                 return false;
             }
         } else {
-            // 持久化侧存在：当前版本必须严格等于期望版本
             if (existing.getVersion() != expectedVersion) {
                 return false;
             }
         }
 
-        // CAS 成功：版本自增，更新时间写入当前时间
         state.setVersion(expectedVersion + 1L);
         state.setUpdatedAtMs(System.currentTimeMillis());
-        store.put(state.getTraceId(), state);
+        store.put(state.getTraceId(), copy(state));
         return true;
     }
 
     @Override
-    public Optional<AuditState> findByTraceId(String traceId) {
+    public synchronized Optional<AuditState> findByTraceId(String traceId) {
         if (traceId == null || traceId.isBlank()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(store.get(traceId));
+        AuditState existing = store.get(traceId);
+        return existing == null ? Optional.empty() : Optional.of(copy(existing));
+    }
+
+    /**
+     * 深拷贝 AuditState。
+     * 不能只复制 version：GraphExecutor 和节点会读写 humanDecision、hitWords、
+     * executionPath 等字段，浅拷贝会导致内存模式和真实存储语义不一致。
+     */
+    private AuditState copy(AuditState src) {
+        AuditState dst = new AuditState();
+        dst.setTraceId(src.getTraceId());
+        dst.setProductId(src.getProductId());
+        dst.setTitle(src.getTitle());
+        dst.setDescription(src.getDescription());
+        dst.setCategory(src.getCategory());
+        dst.setPrice(src.getPrice());
+        dst.setRuleBlocked(src.isRuleBlocked());
+        dst.setHitWords(src.getHitWords() == null ? new ArrayList<>() : new ArrayList<>(src.getHitWords()));
+        dst.setLlmDecision(src.getLlmDecision());
+        dst.setLlmConfidence(src.getLlmConfidence());
+        dst.setLlmReason(src.getLlmReason());
+        dst.setLlmFallback(src.isLlmFallback());
+        dst.setHumanDecision(src.getHumanDecision());
+        dst.setHumanComment(src.getHumanComment());
+        dst.setReviewerId(src.getReviewerId());
+        dst.setFinalDecision(src.getFinalDecision());
+        dst.setFinalSource(src.getFinalSource());
+        dst.setFinalReason(src.getFinalReason());
+        dst.setCurrentNode(src.getCurrentNode());
+        dst.setStatus(src.getStatus());
+        dst.setExecutionPath(src.getExecutionPath() == null
+                ? new ArrayList<>() : new ArrayList<>(src.getExecutionPath()));
+        dst.setStartTimeMs(src.getStartTimeMs());
+        dst.setVersion(src.getVersion());
+        dst.setUpdatedAtMs(src.getUpdatedAtMs());
+        return dst;
     }
 }
