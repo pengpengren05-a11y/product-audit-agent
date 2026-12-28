@@ -11,13 +11,23 @@ audit:
     model-name: deepseek-chat
     temperature: 0.1
     timeout-seconds: 15
-    confidence-threshold: 0.75   # 低于该值代码层强制覆写为 MANUAL
+    # 低于该值不走自动放行：confidence_gate 路由到 human_review 挂起，等人工给结论
+    confidence-threshold: 0.75
 
   state-store:
     # redis：联调/生产模式，状态存 Redis，resume 用 Redis 分布式锁
     # memory：单测/本地无 Redis 模式，状态和锁都在内存
     # 默认 redis；未显式切换且 Redis 不可用时，真正读写才会失败（Lettuce 懒连接）
     type: redis
+
+  rag:
+    rule-version: v2026.1
+    # 12 条知识库下按“通用 + 类目”全量注入（候选最多 6 条）。
+    # 依据：A/B 实测 top-k=3 会截掉类目法条（美妆漏引 AD_LAW_28_MED，只引 3 条），
+    # 改为 6 后引用补全且无可观测耗时差异（总墙钟 3929ms vs 3975ms）。
+    # 知识库扩容后必须改回截断，并靠 BM25 + 向量多路召回 + 重排解决漏引用。
+    top-k: 6
+    rules-path: classpath:regulations/rules-v2026.1.json
 
 spring:
   data:

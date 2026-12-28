@@ -5,6 +5,7 @@ import com.audit.agent.graph.state.AuditState;
 import com.audit.agent.model.request.HumanReviewRequest;
 import com.audit.agent.model.request.ProductAuditRequest;
 import com.audit.agent.model.response.ProductAuditResponse;
+import com.audit.agent.rag.RegulationRetriever;
 import com.audit.agent.service.ProductAuditService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,10 +35,14 @@ public class ProductAuditServiceImpl implements ProductAuditService {
     private static final Logger log = LoggerFactory.getLogger(ProductAuditServiceImpl.class);
 
     private final GraphExecutor graphExecutor;
+    private final RegulationRetriever regulationRetriever;
 
-    public ProductAuditServiceImpl(GraphExecutor graphExecutor) {
+    public ProductAuditServiceImpl(GraphExecutor graphExecutor,
+                                   RegulationRetriever regulationRetriever) {
         this.graphExecutor = graphExecutor;
+        this.regulationRetriever = regulationRetriever;
     }
+
 
     @Override
     public ProductAuditResponse audit(ProductAuditRequest request) {
@@ -56,6 +61,8 @@ public class ProductAuditServiceImpl implements ProductAuditService {
         state.setCategory(request.category());
         state.setPrice(request.price());
         state.setStartTimeMs(start);
+        state.setRuleVersion(regulationRetriever.currentRuleVersion());
+
 
         // 执行图。可能返回 COMPLETED（直接出结论）或 SUSPENDED（挂起等人工）
         AuditState executed = graphExecutor.run(state);

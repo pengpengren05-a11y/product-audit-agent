@@ -2,13 +2,14 @@ package com.audit.agent.graph.state;
 
 import com.audit.agent.model.enums.AuditDecision;
 import com.audit.agent.model.enums.AuditSource;
+import com.audit.agent.rag.model.RegulationChunk;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 图执行上下文，一次审核请求的完整状态载体。
+ * 图执行上下文。
  *
  * 阶段 3 序列化契约：
  * 1. @JsonIgnoreProperties(ignoreUnknown = true)：
@@ -18,12 +19,18 @@ import java.util.List;
  *    反序列化时字符串必须是枚举名（PASS/REJECT/MANUAL），大小写敏感。
  * 4. 集合字段用 ArrayList 初始化并在 setter 里防御 null。
  *
- * 阶段 4（本批）新增：
+ * 阶段 3 版本号与时间戳：
  * 5. version：乐观锁版本号。初始为 0，CAS 成功保存后由 StateStore 自增为 expectedVersion + 1。
  *    用于解决“分布式锁 TTL 过期后两个 resume 都成功、后写覆盖先写”的丢更新问题。
  * 6. updatedAtMs：最近一次状态写入时间戳，由 StateStore 在保存成功时更新，
  *    用于排查 SUSPENDED 工单挂起时长和判断记录是否长期未被推进；
  *    注意 RUNNING 不是持久化状态（resume 中途不落库），不要用它做"卡在 RUNNING"的判断。
+ *
+ * 阶段 4 新增：
+ * - ruleVersion：本次审核使用的法规版本号
+ * - retrievedRules：RAG 召回的法规片段
+ * - citedRuleIds：LLM 引用且通过合法性校验的 ruleId
+ * - ragFallback：RAG 检索是否降级
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AuditState {
@@ -57,18 +64,6 @@ public class AuditState {
     private List<String> executionPath = new ArrayList<>();
     private long startTimeMs;
 
-    // ========== 阶段 4 乐观锁与观测字段 ==========
-    /**
-     * 乐观锁版本号。
-     *
-     * 约定：
-     * - 新建 state 时默认 0，表示尚未落库
-     * - StateStore.saveIfVersion(state, expectedVersion) 成功后，
-     *   会把本字段更新为 expectedVersion + 1
-     * - 每次状态保存成功都递增，CAS 比较以持久化侧的版本 key 为准
-     * - 该字段随 JSON 一起序列化，便于排查和内存内版本推进；
-     *   但 CAS 的真值来源是 StateStore 的版本记录（Redis 中是独立 ver key）
-     */
     private long version;
 
     /**
@@ -81,6 +76,12 @@ public class AuditState {
      * resume 中途的 RUNNING 不会落库，所以持久化侧不存在 RUNNING 状态。
      */
     private long updatedAtMs;
+
+    // ========== 阶段 4 RAG 字段 ==========
+    private String ruleVersion;
+    private List<RegulationChunk> retrievedRules = new ArrayList<>();
+    private List<String> citedRuleIds = new ArrayList<>();
+    private boolean ragFallback;
 
     public String getTraceId() { return traceId; }
     public void setTraceId(String traceId) { this.traceId = traceId; }
@@ -104,12 +105,6 @@ public class AuditState {
     public void setRuleBlocked(boolean ruleBlocked) { this.ruleBlocked = ruleBlocked; }
 
     public List<String> getHitWords() { return hitWords; }
-
-    /**
-     * 防御 null 并做拷贝：Redis 反序列化缺字段时可能传 null，
-     * 下游 FinalDecisionNode 会 String.join(", ", hitWords)，
-     * 这里统一转空 ArrayList。
-     */
     public void setHitWords(List<String> hitWords) {
         this.hitWords = hitWords == null ? new ArrayList<>() : new ArrayList<>(hitWords);
     }
@@ -163,4 +158,20 @@ public class AuditState {
 
     public long getUpdatedAtMs() { return updatedAtMs; }
     public void setUpdatedAtMs(long updatedAtMs) { this.updatedAtMs = updatedAtMs; }
+
+    public String getRuleVersion() { return ruleVersion; }
+    public void setRuleVersion(String ruleVersion) { this.ruleVersion = ruleVersion; }
+
+    public List<RegulationChunk> getRetrievedRules() { return retrievedRules; }
+    public void setRetrievedRules(List<RegulationChunk> retrievedRules) {
+        this.retrievedRules = retrievedRules == null ? new ArrayList<>() : new ArrayList<>(retrievedRules);
+    }
+
+    public List<String> getCitedRuleIds() { return citedRuleIds; }
+    public void setCitedRuleIds(List<String> citedRuleIds) {
+        this.citedRuleIds = citedRuleIds == null ? new ArrayList<>() : new ArrayList<>(citedRuleIds);
+    }
+
+    public boolean isRagFallback() { return ragFallback; }
+    public void setRagFallback(boolean ragFallback) { this.ragFallback = ragFallback; }
 }
