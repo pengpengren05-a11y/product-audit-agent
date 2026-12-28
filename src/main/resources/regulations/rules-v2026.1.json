@@ -1,0 +1,86 @@
+[
+  {
+    "ruleId": "AD_LAW_09_03",
+    "lawName": "《中华人民共和国广告法》第九条第（三）项",
+    "category": "通用",
+    "content": "广告不得使用国家级、最高级、最佳等绝对化用语。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "AD_LAW_04_01",
+    "lawName": "《中华人民共和国广告法》第四条",
+    "category": "通用",
+    "content": "广告不得含有虚假或者引人误解的内容，不得欺骗、误导消费者。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "PROMO_FAKE_01",
+    "lawName": "《中华人民共和国价格法》第十四条",
+    "category": "通用",
+    "content": "经营者不得利用虚假的或者使人误解的价格手段，诱骗消费者或者其他经营者与其进行交易。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "FOOD_SAFETY_73",
+    "lawName": "《中华人民共和国食品安全法》第七十三条",
+    "category": "食品饮料",
+    "content": "食品广告的内容应当真实合法，不得涉及疾病预防、治疗功能。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "AD_LAW_17",
+    "lawName": "《中华人民共和国广告法》第十七条",
+    "category": "食品饮料",
+    "content": "除医疗、药品、医疗器械广告外，禁止其他任何广告涉及疾病治疗功能。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "FOOD_HEALTH_CLAIM_01",
+    "lawName": "《食品安全国家标准 预包装食品标签通则》",
+    "category": "食品饮料",
+    "content": "普通食品不得宣称保健功能或疾病预防、治疗功效。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "COSMETIC_04_01",
+    "lawName": "《化妆品监督管理条例》第四十三条",
+    "category": "个护美妆",
+    "content": "化妆品广告不得明示或者暗示产品具有医疗作用，不得含有虚假或者引人误解的内容。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "AD_LAW_28_MED",
+    "lawName": "《中华人民共和国广告法》第二十八条",
+    "category": "个护美妆",
+    "content": "广告以虚假或者引人误解的内容欺骗、误导消费者的，构成虚假广告。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "COSMETIC_EFFICACY_01",
+    "lawName": "《化妆品功效宣称评价规范》",
+    "category": "个护美妆",
+    "content": "化妆品功效宣称应当有充分的科学依据，不得宣称医疗、药用效果。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "TEXTILE_FIBER_01",
+    "lawName": "《纺织品纤维含量标识》相关规定",
+    "category": "服装",
+    "content": "服装材质成分标识应当真实、准确，不得虚假标注纤维名称和含量。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "CONSUMER_RIGHTS_20",
+    "lawName": "《中华人民共和国消费者权益保护法》第二十条",
+    "category": "服装",
+    "content": "经营者向消费者提供有关商品或者服务的质量、性能、用途等信息，应当真实、全面，不得作虚假或者引人误解的宣传。",
+    "ruleVersion": "v2026.1"
+  },
+  {
+    "ruleId": "PRODUCT_QUALITY_05",
+    "lawName": "《中华人民共和国产品质量法》第五条",
+    "category": "服装",
+    "content": "禁止伪造或者冒用认证标志等质量标志；禁止伪造产品的产地，伪造或者冒用他人的厂名、厂址。",
+    "ruleVersion": "v2026.1"
+  }
+]

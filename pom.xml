@@ -67,6 +67,13 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
+        <!-- 本地离线中文向量模型，版本需与 LangChain4j 1.8.0 生态兼容 -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-embeddings-bge-small-zh-v15-q</artifactId>
+            <version>1.8.0-beta15</version>
+        </dependency>
+
 
     </dependencies>
 
