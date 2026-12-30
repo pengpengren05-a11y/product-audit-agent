@@ -12,6 +12,8 @@ spring:
     redis:
       host: localhost
       port: 6379
+      # 连接和读写超时都受这个值影响。3s 是保守值：
+      # Redis 不可用时尽快失败，不要把审核请求拖到十几秒
       timeout: 3s
 
 management:
@@ -22,17 +24,29 @@ management:
 
 audit:
   llm:
+    # 严禁硬编码 API Key，必须由环境变量注入。
+    # 未设置时应用启动直接失败，这是有意为之的安全红线，不要加默认值兜底。
+    # 本地直接运行：在 IDEA 的 Run Configuration -> Environment variables 中设置 DEEPSEEK_API_KEY
+    # Maven 测试：测试类上用 @SpringBootTest(properties = "DEEPSEEK_API_KEY=dummy") 提供占位值
     api-key: ${DEEPSEEK_API_KEY}
     base-url: https://api.deepseek.com
     model-name: deepseek-chat
     temperature: 0.1
     timeout-seconds: 15
+    # 低于该值不走自动放行：confidence_gate 路由到 human_review 挂起，等人工给结论
     confidence-threshold: 0.75
   state-store:
+    # redis：联调/生产模式，状态存 Redis，resume 用 Redis 分布式锁
+    # memory：单测/本地无 Redis 模式，状态和锁都在内存
+    # 默认 redis；未显式切换且 Redis 不可用时，真正读写才会失败（Lettuce 懒连接）
     type: redis
   rag:
     rule-version: v2026.1
-    top-k: 3
+    # 12 条知识库下按"通用 + 类目"全量注入（候选最多 6 条）。
+    # 依据：A/B 实测 top-k=3 会截掉类目法条（美妆漏引 AD_LAW_28_MED，只引 3 条），
+    # 改为 6 后引用补全且无可观测耗时差异（总墙钟 3929ms vs 3975ms）。
+    # 知识库扩容后必须改回截断，并靠 BM25 + 向量多路召回 + 重排解决漏引用。
+    top-k: 6
     rules-path: classpath:regulations/rules-v2026.1.json
 
 logging:

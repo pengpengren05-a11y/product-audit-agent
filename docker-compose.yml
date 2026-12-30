@@ -25,7 +25,9 @@ services:
       # 容器内 Redis 地址，覆盖 application.yml 的 localhost
       SPRING_DATA_REDIS_HOST: audit-redis
       # 默认 profile 使用真实 DeepSeek；压测可另设 SPRING_PROFILES_ACTIVE=perf
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      # 冒号后带错误提示 = 宿主未设置该变量时 compose 直接拒绝启动（Fail-Fast），
+      # 避免容器起来了、真实调用才 401
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?请在环境变量或 .env 中设置 DEEPSEEK_API_KEY}
       # 可选：需要压测时取消注释，配合 MockPerfComplianceAiAssistant
       # SPRING_PROFILES_ACTIVE: perf
     restart: unless-stopped
