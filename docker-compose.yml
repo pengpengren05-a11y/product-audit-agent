@@ -1,0 +1,34 @@
+services:
+  audit-redis:
+    image: redis:7-alpine
+    container_name: audit-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  product-audit-agent:
+    build: .
+    container_name: product-audit-agent
+    depends_on:
+      audit-redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      # 容器内 Redis 地址，覆盖 application.yml 的 localhost
+      SPRING_DATA_REDIS_HOST: audit-redis
+      # 默认 profile 使用真实 DeepSeek；压测可另设 SPRING_PROFILES_ACTIVE=perf
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      # 可选：需要压测时取消注释，配合 MockPerfComplianceAiAssistant
+      # SPRING_PROFILES_ACTIVE: perf
+    restart: unless-stopped
+
+volumes:
+  redis_data:

@@ -1,0 +1,14 @@
+# 压测专用 profile。
+# 配合 MockPerfComplianceAiAssistant（300ms 模拟 I/O）使用，
+# 用于对比虚拟线程与平台线程池在 I/O 阻塞下的吞吐差异。
+server:
+  tomcat:
+    threads:
+      # 限制传统 Tomcat 线程池上限，便于关闭虚拟线程时复现排队瓶颈。
+      # 注意：开启 spring.threads.virtual.enabled 后 Tomcat 使用虚拟线程执行器，
+      # 这个上限对虚拟线程不生效，仅用于对照组。
+      max: 50
+
+logging:
+  level:
+    com.audit.agent: WARN
