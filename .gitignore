@@ -33,4 +33,6 @@ build/
 .vscode/
 
 logs/
-.env.example
+
+### 本地密钥：只忽略真实 .env，模板 .env.example 要纳入版本管理
+.env
